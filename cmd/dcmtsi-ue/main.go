@@ -1,6 +1,6 @@
-// Command dcmtsi-ue chạy mô phỏng cụm TRANSPORT (Nhóm 2):
-//   pha 1 DTLS (Spike 1) -> pha 2 SCTP association (Spike 2) -> pha 3 mở stream (Spike 3).
-// "MF" ở đây là giả lập đầu xa để loopback chạy được trong 1 tiến trình.
+// DTLS Connector -> SCTP association  -> Open stream for BDC and ADC.
+// UE:  DTLS Dial ─► SCTP Client (association) ─► OpenStream(id) ─► Write/Read
+// MF:  DTLS Accept ─► SCTP Server (association) ─► AcceptStream ─► Echo
 package main
 
 import (
@@ -17,14 +17,14 @@ import (
 )
 
 func main() {
-	fmt.Println("===== DCMTSI-UE — mô phỏng cụm TRANSPORT =====")
+	fmt.Println("===== DCMTSI-UE =====")
 
-	// ---- UE: Transport Supervisor (có 1 DTLS identity) ----
+	// UE create 1 DTLS identity
 	ue, err := transport.NewSupervisor()
 	must(err)
 	ueFp := ue.LocalFingerprint()
 
-	// ---- MF giả lập: connector + listener (mutual auth: đòi cert UE) ----
+	// MF: listen chờ DTLS Dial từ UE
 	mf, err := dtls.NewConnector()
 	must(err)
 	mfFp := mf.Fingerprint()
@@ -33,10 +33,10 @@ func main() {
 	defer listener.Close()
 	mfAddr := listener.Addr().String()
 
-	// ---- MF goroutine: DTLS accept -> SCTP server -> echo từng stream ----
+	// MF goroutine
 	go runMF(listener)
 
-	// ---- Nhóm 1 (giả lập): dựng descriptor đã "chốt qua SDP" ----
+	// SDP
 	desc := core.DCSessionDescriptor{
 		RemoteAddr:        mfAddr,
 		RemoteFingerprint: mfFp,
@@ -44,23 +44,23 @@ func main() {
 		SCTPPort:          5000,
 		MaxMessageSize:    262144,
 		Channels: []core.DataChannelDesc{
-			{StreamID: 0, SubProtocol: "http", Ordered: true}, // sẽ phân loại BDC
-			{StreamID: 1000, SubProtocol: "", Ordered: true},  // sẽ phân loại ADC
+			{StreamID: 0, SubProtocol: "http", Ordered: true}, 
+			{StreamID: 1000, SubProtocol: "", Ordered: true}, 
 		},
 	}
 	fmt.Printf("[SDP] UE fp %s…  /  MF fp %s…\n", ueFp[:11], mfFp[:11])
 
-	// ---- Nhóm 2: Establish (chạy cả 3 pha) ----
+	// Establish DTLS and SCTP between UE and MF 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := ue.Establish(ctx, desc); err != nil {
 		fmt.Println("LỖI:", err)
 		return
 	}
-	fmt.Println("[CHECK 1] ✓ DTLS với MF đã thiết lập (pha 1)")
-	fmt.Println("[CHECK 2] ✓ SCTP association trên nền DTLS đã thiết lập (pha 2)")
+	fmt.Println("Done DTLS Connector with MF )")
+	fmt.Println("Done SCTP association with MF")
 
-	// ---- Pha 3: đẩy data qua từng stream đã mở để chứng minh multi-stream ----
+	// Exchange data via stream
 	fmt.Println("[CHECK 3] sinh & dùng SCTP streams:")
 	exchange(ue, 0)
 	exchange(ue, 1000)
@@ -76,7 +76,6 @@ func main() {
 	ue.Close()
 }
 
-// exchange: UE gửi 1 message trên stream id, đọc echo từ MF (có deadline tránh treo).
 func exchange(ue *transport.Supervisor, id uint16) {
 	e, ok := ue.Registry().Get(id)
 	if !ok || e.Handle == nil {
@@ -97,7 +96,6 @@ func exchange(ue *transport.Supervisor, id uint16) {
 	fmt.Printf("   stream %-4d: gửi %q  ⟶  nhận echo %q\n", id, msg, string(buf[:n]))
 }
 
-// runMF mô phỏng MF: hoàn tất DTLS, dựng SCTP server, echo mọi stream UE mở.
 func runMF(listener net.Listener) {
 	conn, err := listener.Accept() // DTLS handshake phía server
 	if err != nil {

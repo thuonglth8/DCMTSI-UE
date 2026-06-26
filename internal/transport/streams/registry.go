@@ -1,5 +1,4 @@
-// Package streams là Stream Registry (Nhóm 2 — pha 3): phân loại BDC/ADC và giữ
-// handle stream thật. Là điểm bàn giao cho Nhóm 3 (BDC) / Nhóm 4 (ADC) sau này.
+//Stream Registry : phân loại BDC/ADC và giữ handle stream. 
 package streams
 
 import (
@@ -15,7 +14,7 @@ type Entry struct {
 	StreamID    uint16
 	Type        core.DCType
 	SubProtocol string
-	Handle      io.ReadWriteCloser // *sctp.Stream sau khi OpenStream (Spike 3)
+	Handle      io.ReadWriteCloser // *sctp.Stream sau khi OpenStream
 }
 
 type Registry struct {
@@ -25,7 +24,6 @@ type Registry struct {
 
 func New() *Registry { return &Registry{entries: make(map[uint16]Entry)} }
 
-// Register thêm metadata + TỰ phân loại theo core.ClassifyStream.
 func (r *Registry) Register(id uint16, subProtocol string) Entry {
 	r.mu.Lock()
 	defer r.mu.Unlock()

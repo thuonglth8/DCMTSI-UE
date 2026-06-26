@@ -23,7 +23,7 @@ func FingerprintSHA256(cert tls.Certificate) string {
 	return strings.Join(parts, ":")
 }
 
-// makeVerifier: kiểm fingerprint đối phương thay cho CA (nối Nhóm 1 <-> Nhóm 2).
+// makeVerifier: kiểm fingerprint đối phương thay cho CA .
 func makeVerifier(peerName, expected string) func([][]byte, [][]*x509.Certificate) error {
 	return func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
 		if len(rawCerts) == 0 {
